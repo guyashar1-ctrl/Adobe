@@ -1,0 +1,398 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Hebrew UI font */
+@import '@fontsource/noto-sans-hebrew/400.css';
+@import '@fontsource/noto-sans-hebrew/700.css';
+
+/* ============================================================
+   pdf.js text layer (selection support)
+   ============================================================ */
+.textLayer {
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0.25;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+}
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.textLayer span.markedContent { top: 0; height: 0; }
+.textLayer ::-moz-selection { background: rgba(20,115,230,0.3); }
+.textLayer ::selection { background: rgba(20,115,230,0.3); }
+.textLayer br::-moz-selection { background: transparent; }
+.textLayer br::selection { background: transparent; }
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: -1;
+  cursor: default;
+  user-select: none;
+}
+.textLayer .endOfContent.active { top: 0; }
+
+/* Disable text layer selection when annotating */
+.pdf-page-wrapper.annotating .textLayer { pointer-events: none; }
+
+/* ============================================================
+   Base
+   ============================================================ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  font-family: 'Noto Sans Hebrew', 'Inter', 'Segoe UI', 'Adobe Clean', system-ui, Tahoma, Arial, sans-serif;
+  direction: rtl;
+  background: #f5f7fa;
+  color: #1f2937;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: 'cv02','cv03','cv04','cv11';
+}
+
+.tabular-nums { font-variant-numeric: tabular-nums; }
+
+/* pdf.js layers must stay content-box */
+.textLayer, .textLayer *,
+.annotationLayer, .annotationLayer * { box-sizing: content-box !important; }
+
+/* ============================================================
+   PDF page rendering
+   ============================================================ */
+.pdf-page-wrapper {
+  position: relative;
+  background: white;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.08),
+    0 2px 6px rgba(15, 23, 42, 0.10),
+    0 10px 24px rgba(15, 23, 42, 0.08);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.pdf-page-wrapper canvas { display: block; direction: ltr; }
+.pdf-page-wrapper .textLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  line-height: 1;
+}
+
+/* ============================================================
+   Scrollbars (hi-tech thin)
+   ============================================================ */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; background-clip: content-box; }
+
+/* ============================================================
+   Annotation overlay
+   ============================================================ */
+.annotation-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+.annotation-layer.inactive { pointer-events: none; }
+.annotation-layer.inactive > * { pointer-events: auto; }
+
+/* ============================================================
+   Toolbar — Acrobat-inspired, hi-tech clean
+   ============================================================ */
+.titlebar {
+  @apply flex items-center px-4 h-11 select-none text-sm;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border-bottom: 1px solid #e2e8f0;
+  color: #334155;
+}
+
+.ribbon {
+  @apply flex items-center h-[60px] select-none bg-white px-2;
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.02);
+}
+
+.ribbon-group {
+  @apply flex items-center gap-0.5 px-2 h-full;
+}
+/* Logical inline-start border between groups */
+.ribbon-group + .ribbon-group {
+  border-inline-start: 1px solid #e2e8f0;
+}
+
+.ribbon-btn {
+  @apply flex flex-col items-center justify-center gap-[3px] min-w-[54px] px-2 py-1 rounded-md
+    text-[11px] font-medium text-slate-600
+    hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200
+    transition-colors cursor-pointer select-none;
+}
+.ribbon-btn:disabled {
+  @apply opacity-40 cursor-not-allowed hover:bg-transparent hover:text-slate-600;
+}
+.ribbon-btn.active {
+  background: #e8f1fb;
+  color: #0d66d0;
+}
+.ribbon-btn .icon { @apply w-[22px] h-[22px]; stroke-width: 1.75; }
+.ribbon-btn .label { @apply leading-none; }
+
+/* Primary button (Acrobat red, hi-tech gradient) */
+.btn-primary {
+  @apply inline-flex items-center gap-2 px-4 py-2 rounded-md text-white font-medium text-sm
+    transition-all disabled:opacity-40 disabled:cursor-not-allowed;
+  background: linear-gradient(180deg, #fa0f00 0%, #e60000 100%);
+  box-shadow: 0 1px 2px rgba(230,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.15);
+}
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ff2418 0%, #d80000 100%);
+  box-shadow: 0 2px 4px rgba(230,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.15);
+}
+.btn-primary:active:not(:disabled) {
+  background: linear-gradient(180deg, #d80000 0%, #b80000 100%);
+}
+
+.btn-secondary {
+  @apply inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium
+    bg-white border border-slate-300 text-slate-700
+    hover:bg-slate-50 hover:border-slate-400 active:bg-slate-100
+    transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
+}
+
+.btn-ghost {
+  @apply inline-flex items-center gap-1 px-2 py-1 rounded-md text-slate-700
+    hover:bg-slate-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
+}
+
+.icon-btn {
+  @apply inline-flex items-center justify-center w-8 h-8 rounded-md text-slate-600
+    hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200
+    transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed;
+}
+.icon-btn.active {
+  background: #e8f1fb;
+  color: #0d66d0;
+}
+
+/* Inputs */
+.input-field {
+  @apply w-full bg-white border border-slate-300 rounded-md px-3 py-2 text-slate-800 text-sm
+    focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20
+    transition-colors;
+}
+
+/* Numeric input */
+.num-input {
+  @apply w-12 bg-white border border-slate-300 rounded px-1.5 py-1 text-center text-sm text-slate-800 tabular-nums
+    focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30;
+}
+
+/* ============================================================
+   Modal
+   ============================================================ */
+.modal-backdrop {
+  @apply fixed inset-0 z-50 flex items-center justify-center;
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(4px);
+}
+.modal-content {
+  @apply bg-white rounded-xl max-w-2xl w-full mx-4 max-h-[85vh] flex flex-col overflow-hidden;
+  box-shadow:
+    0 4px 6px rgba(0, 0, 0, 0.04),
+    0 12px 24px rgba(0, 0, 0, 0.12),
+    0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+.modal-header {
+  @apply flex items-center justify-between px-5 py-3.5 border-b border-slate-200;
+}
+.modal-body { @apply p-5 overflow-y-auto flex-1; }
+.modal-footer {
+  @apply flex items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-200 bg-slate-50;
+}
+
+/* ============================================================
+   Sidebar thumbnails (sortable)
+   ============================================================ */
+.sortable-thumb {
+  touch-action: none;
+  user-select: none;
+  display: block;
+  min-width: 0;
+}
+.sortable-thumb.dragging { opacity: 0.5; z-index: 100; }
+
+.thumb-card {
+  @apply relative cursor-pointer rounded-lg border border-transparent bg-white transition-all p-2 overflow-hidden;
+}
+.thumb-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 4px 8px rgba(0,0,0,0.06);
+}
+.thumb-card.current {
+  border-color: #1473e6;
+  box-shadow: 0 0 0 2px rgba(20,115,230,0.15);
+}
+.thumb-card.selected {
+  border-color: #e60000;
+  box-shadow: 0 0 0 2px rgba(230,0,0,0.15);
+}
+.thumb-card canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.10), 0 2px 4px rgba(0,0,0,0.06);
+}
+
+/* ============================================================
+   Split-mode pill + chips
+   ============================================================ */
+.mode-pill {
+  @apply px-3 py-2 rounded-md text-sm font-medium border border-slate-300 text-slate-700
+    hover:bg-slate-50 cursor-pointer transition-colors select-none;
+}
+.mode-pill.active {
+  background: #e60000;
+  border-color: #e60000;
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(230,0,0,0.25);
+}
+.mode-pill:disabled {
+  @apply opacity-40 cursor-not-allowed;
+}
+
+.chip {
+  @apply inline-flex items-center gap-1 px-2 py-0.5 rounded
+    bg-slate-100 text-slate-700 text-xs font-medium tabular-nums;
+}
+.chip button { @apply text-slate-400 hover:text-red-600; }
+
+/* ============================================================
+   Smart fill widgets
+   ============================================================ */
+.fill-widget {
+  position: absolute;
+  pointer-events: auto;
+  background: rgba(20, 115, 230, 0.04);
+  border: 1.5px solid rgba(20, 115, 230, 0.55);
+  border-radius: 3px;
+  transition: background 120ms ease, border-color 120ms ease;
+  box-shadow: 0 0 0 0 rgba(20,115,230,0);
+}
+.fill-widget:hover {
+  background: rgba(20, 115, 230, 0.10);
+  border-color: rgba(20, 115, 230, 0.9);
+}
+.fill-widget:focus-within {
+  background: rgba(20, 115, 230, 0.06);
+  border-color: #1473e6;
+  box-shadow: 0 0 0 3px rgba(20,115,230,0.18);
+  outline: none;
+}
+.fill-widget input,
+.fill-widget textarea {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #111827;
+  padding: 2px 4px;
+  font-family: inherit;
+  resize: none;
+}
+
+.fill-check {
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+  background: rgba(230,0,0,0.06);
+  border: 1.5px solid rgba(230,0,0,0.6);
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #e60000;
+  transition: background 120ms ease;
+}
+.fill-check:hover { background: rgba(230,0,0,0.14); }
+.fill-check.checked {
+  background: #e60000;
+  color: white;
+}
+
+/* ============================================================
+   Style bar (text/draw style pickers)
+   ============================================================ */
+.style-bar {
+  @apply flex items-center gap-2 px-3 h-[42px] bg-slate-50 border-b border-slate-200 select-none;
+  font-size: 12px;
+}
+.style-label {
+  @apply text-slate-500 font-medium text-xs;
+}
+.style-select {
+  @apply bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800
+    focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30;
+}
+.swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 80ms ease;
+}
+.swatch:hover { transform: scale(1.1); }
+.swatch.active {
+  border-color: #0d66d0;
+  box-shadow: 0 0 0 2px rgba(13,102,208,0.25);
+}
+.swatch-input {
+  width: 24px;
+  height: 22px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0;
+  background: white;
+}
+
+/* ============================================================
+   Mode badge (shows above PDF when annotation mode active)
+   ============================================================ */
+.mode-badge {
+  @apply fixed top-[88px] left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium;
+  background: #0f172a;
+  color: white;
+  box-shadow: 0 4px 12px rgba(15,23,42,0.2);
+}
+
+/* ============================================================
+   Utilities
+   ============================================================ */
+.glass {
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
