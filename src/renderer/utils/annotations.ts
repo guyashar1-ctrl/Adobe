@@ -1,11 +1,8 @@
-import { PDFDocument, rgb, StandardFonts, PDFFont } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import bidiFactory from 'bidi-js';
 import type { Annotation } from '../../shared/types';
 import hebrewFontUrl from '../assets/fonts/NotoSansHebrew-Regular.ttf';
-
-const bidi = bidiFactory();
-const HEBREW_RE = /[\u0590-\u05FF]/;
+import { FontPool, LatinFamily, drawMixedBlock } from './textShaping';
 
 let fontBytesCache: ArrayBuffer | null = null;
 async function getFontBytes(): Promise<ArrayBuffer> {
@@ -15,25 +12,11 @@ async function getFontBytes(): Promise<ArrayBuffer> {
   return fontBytesCache;
 }
 
-/** Reorder a string with proper Unicode Bidi for correct PDF rendering (pdf-lib has no bidi). */
-function reshapeForPdf(text: string): string {
-  if (!HEBREW_RE.test(text)) return text;
-  const levels = bidi.getEmbeddingLevels(text, 'rtl');
-  return bidi.getReorderedString(text, levels);
-}
-
 function hexToRgb(hex: string) {
   const r = parseInt(hex.slice(1, 3), 16) / 255;
   const g = parseInt(hex.slice(3, 5), 16) / 255;
   const b = parseInt(hex.slice(5, 7), 16) / 255;
   return rgb(r, g, b);
-}
-
-interface FontPool {
-  hebrew: PDFFont;
-  sans: PDFFont;
-  serif: PDFFont;
-  mono: PDFFont;
 }
 
 async function buildFontPool(doc: PDFDocument): Promise<FontPool> {
@@ -45,12 +28,8 @@ async function buildFontPool(doc: PDFDocument): Promise<FontPool> {
   return { hebrew, sans, serif, mono };
 }
 
-function pickFont(pool: FontPool, text: string, family?: string): PDFFont {
-  // Hebrew chars always need the Unicode font
-  if (HEBREW_RE.test(text)) return pool.hebrew;
-  if (family === 'serif') return pool.serif;
-  if (family === 'mono') return pool.mono;
-  return pool.sans;
+function familyOf(value: unknown): LatinFamily {
+  return value === 'serif' || value === 'mono' ? value : 'sans';
 }
 
 /** Burn annotations into the PDF bytes */
@@ -73,17 +52,21 @@ export async function applyAnnotations(
     switch (ann.type) {
       case 'text': {
         const raw = ann.content || '';
+        if (!raw) break;
         const size = ann.fontSize || 14;
-        const font = pickFont(pool, raw, ann.fontFamily);
-        const shaped = reshapeForPdf(raw);
-        const textWidth = font.widthOfTextAtSize(shaped, size);
-        const isRtl = HEBREW_RE.test(raw);
-        const drawX = isRtl ? ann.x + (ann.width || textWidth) - textWidth : ann.x;
-        const drawY = pageHeight - ann.y - size;
-        page.drawText(shaped, { x: drawX, y: drawY, size, font, color });
+        const family = familyOf(ann.fontFamily);
+        const lineHeight = size * 1.3;
+        const yTop = pageHeight - ann.y;
+        drawMixedBlock(page, raw, {
+          x: ann.x, yTop, boxWidth: ann.width,
+          size, lineHeight, fonts: pool, family, color,
+        });
         if (ann.fontWeight === 'bold') {
           // Simulated bold: overstrike with tiny offset
-          page.drawText(shaped, { x: drawX + 0.5, y: drawY, size, font, color });
+          drawMixedBlock(page, raw, {
+            x: ann.x + 0.5, yTop, boxWidth: ann.width,
+            size, lineHeight, fonts: pool, family, color,
+          });
         }
         break;
       }

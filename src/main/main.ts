@@ -31,7 +31,7 @@ function createWindow() {
     height: 900,
     minWidth: 900,
     minHeight: 600,
-    title: 'PDF Editor Pro',
+    title: 'Adobe for desktop',
     backgroundColor: '#f5f5f5',
     webPreferences: {
       preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,

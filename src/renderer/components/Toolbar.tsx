@@ -3,7 +3,7 @@ import {
   FolderOpen, Save, GitMerge, Scissors, RotateCw, RotateCcw, Trash2,
   Type, Highlighter, Square, Circle, PenLine,
   ZoomIn, ZoomOut, ChevronRight, ChevronLeft, ChevronDown, FileText,
-  Undo2, Redo2, Wand2, Bold, Check, X, FlipVertical,
+  Undo2, Redo2, Wand2, Bold, Check, X, FlipVertical, Crop,
 } from 'lucide-react';
 
 export interface TextStyle {
@@ -32,6 +32,7 @@ interface ToolbarProps {
   hasSelection: boolean;
   selectedCount: number;
   annotationMode: string | null;
+  cropMode: boolean;
   smartFillActive: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -53,6 +54,7 @@ interface ToolbarProps {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onSetAnnotationMode: (mode: string | null) => void;
+  onToggleCropMode: () => void;
   onToggleSmartFill: () => void;
   onPageChange: (page: number) => void;
   onUndo: () => void;
@@ -63,12 +65,12 @@ const COLOR_SWATCHES = ['#111827', '#e60000', '#0d66d0', '#047857', '#b45309', '
 
 const Toolbar: React.FC<ToolbarProps> = ({
   fileName, totalPages, currentPage, zoom,
-  hasDocument, hasSelection, selectedCount, annotationMode, smartFillActive,
+  hasDocument, hasSelection, selectedCount, annotationMode, cropMode, smartFillActive,
   canUndo, canRedo,
   textStyle, drawStyle, shapeStyle, hasSelectedTextAnnotation, hasSelectedShapeAnnotation,
   onTextStyleChange, onDrawStyleChange, onShapeStyleChange,
   onOpen, onOpenMerge, onOpenSplit, onRotate, onRotateAll, onDelete, onSave,
-  onZoomIn, onZoomOut, onSetAnnotationMode, onToggleSmartFill,
+  onZoomIn, onZoomOut, onSetAnnotationMode, onToggleCropMode, onToggleSmartFill,
   onPageChange, onUndo, onRedo,
 }) => {
   const showTextStyleBar = annotationMode === 'text' || hasSelectedTextAnnotation;
@@ -105,7 +107,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
           <div className="w-7 h-7 rounded-md bg-gradient-to-br from-acrobat-500 to-acrobat-700 flex items-center justify-center shadow-sm shrink-0">
             <FileText size={15} className="text-white" strokeWidth={2} />
           </div>
-          <span className="font-semibold text-slate-800 shrink-0">PDF Editor Pro</span>
+          <span className="font-semibold text-slate-800 shrink-0">Adobe for desktop</span>
         </div>
 
         <div className="flex items-center gap-2 text-slate-600 flex-1 justify-center min-w-0">
@@ -292,6 +294,15 @@ const Toolbar: React.FC<ToolbarProps> = ({
           >
             <Circle className="icon" />
             <span className="label">עיגול</span>
+          </button>
+          <button
+            className={`ribbon-btn ${cropMode ? 'active' : ''}`}
+            onClick={onToggleCropMode}
+            disabled={!hasDocument}
+            title="חתוך עמוד / שמור אזור כ-PDF"
+          >
+            <Crop className="icon" />
+            <span className="label">חיתוך</span>
           </button>
         </div>
 

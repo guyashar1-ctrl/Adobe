@@ -5,8 +5,10 @@ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import type { Annotation } from '../../shared/types';
 import AnnotationLayer from './AnnotationLayer';
 import SmartFillLayer from './SmartFillLayer';
+import CropOverlay from './CropOverlay';
 import type { FillField } from '../utils/smartFill';
 import type { TextStyle, DrawStyle, ShapeStyle } from './Toolbar';
+import type { PdfRect } from '../utils/cropPdf';
 
 interface PdfViewerProps {
   pdfDoc: PDFDocumentProxy | null;
@@ -15,6 +17,7 @@ interface PdfViewerProps {
   zoom: number;
   annotations: Annotation[];
   annotationMode: string | null;
+  cropMode: boolean;
   textStyle: TextStyle;
   drawStyle: DrawStyle;
   shapeStyle: ShapeStyle;
@@ -30,14 +33,18 @@ interface PdfViewerProps {
   onUpdateAnnotation: (id: string, patch: Partial<Annotation>) => void;
   selectedAnnotationId: string | null;
   onSelectAnnotation: (id: string | null) => void;
+  onCropPage: (pageIndex: number, rect: PdfRect) => void;
+  onSaveSelectionAsPdf: (pageIndex: number, rect: PdfRect) => void;
+  onExitCropMode: () => void;
 }
 
 const PdfViewer: React.FC<PdfViewerProps> = ({
   pdfDoc, totalPages, currentPage, zoom,
-  annotations, annotationMode, textStyle, drawStyle, shapeStyle,
+  annotations, annotationMode, cropMode, textStyle, drawStyle, shapeStyle,
   smartFillActive, fillFields, pageHeights, fillValues, onFillChange,
   onPageChange, onZoomChange, onAddAnnotation, onRemoveAnnotation, onUpdateAnnotation,
   selectedAnnotationId, onSelectAnnotation,
+  onCropPage, onSaveSelectionAsPdf, onExitCropMode,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -229,7 +236,7 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
           <div
             key={pageNum}
             id={`pdf-page-${pageNum}`}
-            className={`pdf-page-wrapper ${annotationMode ? 'annotating' : ''}`}
+            className={`pdf-page-wrapper ${annotationMode || cropMode ? 'annotating' : ''}`}
             ref={(el) => {
               if (el) pageRefs.current.set(pageNum, el);
               else pageRefs.current.delete(pageNum);
@@ -237,20 +244,32 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
           >
             <canvas />
             <div className="textLayer" />
-            <AnnotationLayer
-              annotations={annotations}
-              pageIndex={pageNum - 1}
-              scale={zoom}
-              mode={annotationMode}
-              textStyle={textStyle}
-              drawStyle={drawStyle}
-              shapeStyle={shapeStyle}
-              onAdd={onAddAnnotation}
-              onRemove={onRemoveAnnotation}
-              onUpdate={onUpdateAnnotation}
-              selectedAnnotationId={selectedAnnotationId}
-              onSelectAnnotation={onSelectAnnotation}
-            />
+            {!cropMode && (
+              <AnnotationLayer
+                annotations={annotations}
+                pageIndex={pageNum - 1}
+                scale={zoom}
+                mode={annotationMode}
+                textStyle={textStyle}
+                drawStyle={drawStyle}
+                shapeStyle={shapeStyle}
+                onAdd={onAddAnnotation}
+                onRemove={onRemoveAnnotation}
+                onUpdate={onUpdateAnnotation}
+                selectedAnnotationId={selectedAnnotationId}
+                onSelectAnnotation={onSelectAnnotation}
+              />
+            )}
+            {cropMode && pdfDoc && (
+              <CropOverlay
+                pdfDoc={pdfDoc}
+                pageIndex={pageNum - 1}
+                scale={zoom}
+                onCropPage={onCropPage}
+                onSaveSelection={onSaveSelectionAsPdf}
+                onCancel={onExitCropMode}
+              />
+            )}
             {smartFillActive && pageHeights[pageNum - 1] !== undefined && (
               <SmartFillLayer
                 fields={fillFields}

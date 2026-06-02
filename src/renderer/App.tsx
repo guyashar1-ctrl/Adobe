@@ -1,11 +1,12 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { Wand2, Type, Highlighter, Square, Circle, PenLine, Check, X } from 'lucide-react';
+import { Wand2, Type, Highlighter, Square, Circle, PenLine, Check, X, Crop } from 'lucide-react';
 import { usePdfDocument } from './hooks/usePdfDocument';
 import Toolbar, { type TextStyle, type DrawStyle, type ShapeStyle } from './components/Toolbar';
 import Sidebar from './components/Sidebar';
 import PdfViewer from './components/PdfViewer';
 import MergeDialog from './components/MergeDialog';
 import SplitDialog from './components/SplitDialog';
+import type { PdfRect } from './utils/cropPdf';
 
 const App: React.FC = () => {
   const {
@@ -17,12 +18,40 @@ const App: React.FC = () => {
     loadPdfFromBytes, setPageOrder,
     undo, redo, canUndo, canRedo,
     toggleSmartFill, setFillValue,
+    cropPage, saveSelectionAsPdf,
   } = usePdfDocument();
 
-  const [annotationMode, setAnnotationMode] = useState<string | null>(null);
+  const [annotationMode, setAnnotationModeRaw] = useState<string | null>(null);
+  const [cropMode, setCropMode] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
+
+  // Crop and annotation are mutually exclusive — turning one on turns the other off.
+  const setAnnotationMode = useCallback((mode: string | null) => {
+    if (mode) setCropMode(false);
+    setAnnotationModeRaw(mode);
+  }, []);
+  const toggleCropMode = useCallback(() => {
+    setCropMode((c) => {
+      const next = !c;
+      if (next) setAnnotationModeRaw(null);
+      return next;
+    });
+  }, []);
+  const exitCropMode = useCallback(() => setCropMode(false), []);
+
+  // After a successful Crop Page the page geometry changes; drop out of crop
+  // mode so the toolbar deactivates and the user sees the result clean.
+  const handleCropPage = useCallback(async (pageIndex: number, rect: PdfRect) => {
+    await cropPage(pageIndex, rect);
+    setCropMode(false);
+  }, [cropPage]);
+
+  const handleSaveSelectionAsPdf = useCallback(async (pageIndex: number, rect: PdfRect) => {
+    await saveSelectionAsPdf(pageIndex, rect);
+    setCropMode(false);
+  }, [saveSelectionAsPdf]);
 
   const [textStyle, setTextStyle] = useState<TextStyle>({
     fontFamily: 'sans',
@@ -206,6 +235,7 @@ const App: React.FC = () => {
         hasSelection={state.selectedPages.size > 0}
         selectedCount={state.selectedPages.size}
         annotationMode={annotationMode}
+        cropMode={cropMode}
         smartFillActive={state.smartFillActive}
         canUndo={canUndo}
         canRedo={canRedo}
@@ -227,6 +257,7 @@ const App: React.FC = () => {
         onZoomIn={() => setZoom(state.zoom + 0.25)}
         onZoomOut={() => setZoom(state.zoom - 0.25)}
         onSetAnnotationMode={setAnnotationMode}
+        onToggleCropMode={toggleCropMode}
         onToggleSmartFill={toggleSmartFill}
         onPageChange={setCurrentPage}
         onUndo={undo}
@@ -239,6 +270,13 @@ const App: React.FC = () => {
           {modeLabel[annotationMode].icon}
           <span>{modeLabel[annotationMode].text}</span>
           <button onClick={() => setAnnotationMode(null)} className="text-white/70 hover:text-white ms-2">×</button>
+        </div>
+      )}
+      {cropMode && (
+        <div className="mode-badge">
+          <Crop size={14} />
+          <span>מצב חיתוך — גרור מלבן באזור הרצוי, אחר כך בחר "Crop Page" או "Save as PDF"</span>
+          <button onClick={exitCropMode} className="text-white/70 hover:text-white ms-2">×</button>
         </div>
       )}
       {state.smartFillActive && state.fillFields.length > 0 && !annotationMode && (
@@ -257,6 +295,7 @@ const App: React.FC = () => {
           zoom={state.zoom}
           annotations={state.annotations}
           annotationMode={annotationMode}
+          cropMode={cropMode}
           textStyle={textStyle}
           drawStyle={drawStyle}
           shapeStyle={shapeStyle}
@@ -272,6 +311,9 @@ const App: React.FC = () => {
           onUpdateAnnotation={updateAnnotation}
           selectedAnnotationId={selectedAnnotationId}
           onSelectAnnotation={handleSelectAnnotation}
+          onCropPage={handleCropPage}
+          onSaveSelectionAsPdf={handleSaveSelectionAsPdf}
+          onExitCropMode={exitCropMode}
         />
 
         <Sidebar

@@ -1,12 +1,9 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import bidiFactory from 'bidi-js';
 import hebrewFontUrl from '../assets/fonts/NotoSansHebrew-Regular.ttf';
-
-const bidi = bidiFactory();
-const HEBREW_RE = /[\u0590-\u05FF]/;
+import { FontPool, drawMixedLine, measureMixedLine, hasHebrew } from './textShaping';
 
 export type FieldType = 'text' | 'email' | 'phone' | 'date' | 'id' | 'company-id' | 'number' | 'name' | 'address' | 'signature';
 
@@ -494,12 +491,6 @@ async function getFontBytes(): Promise<ArrayBuffer> {
   return fontBytesCache;
 }
 
-function reshape(text: string): string {
-  if (!HEBREW_RE.test(text)) return text;
-  const levels = bidi.getEmbeddingLevels(text, 'rtl');
-  return bidi.getReorderedString(text, levels);
-}
-
 export async function applyFillFields(
   pdfBytes: Uint8Array,
   fields: FillField[],
@@ -507,8 +498,14 @@ export async function applyFillFields(
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.load(pdfBytes);
   doc.registerFontkit(fontkit);
-  const fontBytes = await getFontBytes();
-  const font = await doc.embedFont(fontBytes, { subset: true });
+  const hebrewBytes = await getFontBytes();
+  const fonts: FontPool = {
+    hebrew: await doc.embedFont(hebrewBytes, { subset: true }),
+    sans: await doc.embedFont(StandardFonts.Helvetica),
+    serif: await doc.embedFont(StandardFonts.TimesRoman),
+    mono: await doc.embedFont(StandardFonts.Courier),
+  };
+  const color = rgb(0.07, 0.09, 0.15);
 
   for (const f of fields) {
     if (f.pageIndex < 0 || f.pageIndex >= doc.getPageCount()) continue;
@@ -518,17 +515,10 @@ export async function applyFillFields(
 
     if (f.type === 'text' && typeof val === 'string') {
       const size = Math.max(8, f.height * 0.6);
-      const shaped = reshape(val);
-      const textWidth = font.widthOfTextAtSize(shaped, size);
-      const isRtl = HEBREW_RE.test(val);
+      const textWidth = measureMixedLine(val, size, fonts, 'sans');
+      const isRtl = hasHebrew(val);
       const drawX = isRtl ? f.x + f.width - textWidth - 2 : f.x + 2;
-      page.drawText(shaped, {
-        x: drawX,
-        y: f.y + f.height * 0.22,
-        size,
-        font,
-        color: rgb(0.07, 0.09, 0.15),
-      });
+      drawMixedLine(page, val, drawX, f.y + f.height * 0.22, size, fonts, 'sans', color);
     } else if (f.type === 'checkbox' && (val === true || val === 'check' || val === 'x')) {
       const pad = f.height * 0.15;
       const x = f.x + pad;

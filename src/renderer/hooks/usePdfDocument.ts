@@ -4,6 +4,7 @@ import type { Annotation } from '../../shared/types';
 import { mergePdfs, splitPdf, rotatePages, deletePages } from '../utils/pdfOperations';
 import { applyAnnotations } from '../utils/annotations';
 import { detectFillFields, applyFillFields, type FillField } from '../utils/smartFill';
+import { setCropBoxForPage, extractRegionAsPdf, suggestCropFileName, type PdfRect } from '../utils/cropPdf';
 
 // pdfjs v3: load worker as raw text → Blob URL
 const workerText = require('!!raw-loader!pdfjs-dist/build/pdf.worker.min.js');
@@ -428,6 +429,33 @@ export function usePdfDocument() {
     setState((s) => ({ ...s, fillValues: { ...s.fillValues, [fieldId]: value } }));
   }, [pushAnnUndo]);
 
+  /** Crop the visible area of a single page to `rect` (PDF user space). Reversible via Ctrl+Z. */
+  const cropPage = useCallback(async (pageIndex: number, rect: PdfRect) => {
+    if (!state.pdfBytes) return;
+    setState((s) => ({ ...s, loading: true }));
+    try {
+      pushUndo(state.pdfBytes, state.fileName);
+      const result = await setCropBoxForPage(state.pdfBytes, pageIndex, rect);
+      await loadPdfFromBytes(new Uint8Array(result), state.fileName);
+    } catch (err: any) {
+      setState((s) => ({ ...s, loading: false, error: `שגיאה בחיתוך: ${err.message}` }));
+    }
+  }, [state.pdfBytes, state.fileName, pushUndo, loadPdfFromBytes]);
+
+  /** Save the selected region as a brand-new PDF file. Does not modify the current document. */
+  const saveSelectionAsPdf = useCallback(async (pageIndex: number, rect: PdfRect) => {
+    if (!state.pdfBytes) return;
+    setState((s) => ({ ...s, loading: true }));
+    try {
+      const result = await extractRegionAsPdf(state.pdfBytes, pageIndex, rect);
+      const defaultName = suggestCropFileName(state.fileName || 'document.pdf');
+      await window.electronAPI.saveFile(new Uint8Array(result), defaultName);
+      setState((s) => ({ ...s, loading: false }));
+    } catch (err: any) {
+      setState((s) => ({ ...s, loading: false, error: `שגיאה בשמירת החיתוך: ${err.message}` }));
+    }
+  }, [state.pdfBytes, state.fileName]);
+
   return {
     state,
     openFile,
@@ -457,5 +485,7 @@ export function usePdfDocument() {
     historyTick,
     toggleSmartFill,
     setFillValue,
+    cropPage,
+    saveSelectionAsPdf,
   };
 }

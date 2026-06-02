@@ -1,7 +1,12 @@
 {
   "name": "pdf-editor-pro",
+  "productName": "Adobe for desktop",
   "version": "1.0.0",
   "description": "Cross-platform PDF editor with Hebrew RTL support",
+  "author": {
+    "name": "Guy Ashar",
+    "email": "guyashar1@gmail.com"
+  },
   "main": ".webpack/main",
   "scripts": {
     "start": "electron-forge start",
