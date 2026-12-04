@@ -105,9 +105,9 @@ export function usePdfDocument() {
     try {
       const doc = await pdfjsLib.getDocument({
         data: bytes.slice(),
-        cMapUrl: 'cmaps/',
+        cMapUrl: '../cmaps/',
         cMapPacked: true,
-        standardFontDataUrl: 'standard_fonts/',
+        standardFontDataUrl: '../standard_fonts/',
       }).promise;
       setState((s) => ({
         ...s,

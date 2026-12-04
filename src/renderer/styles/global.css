@@ -345,9 +345,10 @@ html, body, #root {
    Style bar (text/draw style pickers)
    ============================================================ */
 .style-bar {
-  @apply flex items-center gap-2 px-3 h-[42px] bg-slate-50 border-b border-slate-200 select-none;
+  @apply flex items-center gap-2 px-3 h-[42px] bg-slate-50 border-b border-slate-200 select-none overflow-x-auto;
   font-size: 12px;
 }
+.style-bar > * { flex-shrink: 0; }
 .style-label {
   @apply text-slate-500 font-medium text-xs;
 }
@@ -360,6 +361,7 @@ html, body, #root {
   height: 20px;
   border-radius: 4px;
   border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgba(15,23,42,0.15);
   cursor: pointer;
   transition: transform 80ms ease;
 }
@@ -395,4 +397,64 @@ html, body, #root {
   background: rgba(255, 255, 255, 0.75);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+}
+
+/* ============================================================
+   Welcome screen (shown when no document is open)
+   ============================================================ */
+.welcome-bg {
+  background:
+    radial-gradient(1100px 520px at 70% -10%, rgba(250, 15, 0, 0.18), transparent 60%),
+    radial-gradient(900px 500px at 10% 110%, rgba(20, 115, 230, 0.16), transparent 60%),
+    linear-gradient(170deg, #1b1f24 0%, #2a2e33 55%, #3a3f45 100%);
+}
+
+.welcome-drop {
+  @apply flex flex-col items-center justify-center text-center rounded-2xl px-8 py-12 cursor-pointer
+    transition-all duration-150 outline-none;
+  border: 2px dashed rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+}
+.welcome-drop:hover,
+.welcome-drop:focus-visible {
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.07);
+}
+.welcome-drop.is-dragging {
+  border-color: #fa0f00;
+  background: rgba(250, 15, 0, 0.12);
+  transform: scale(1.01);
+}
+
+.welcome-ghost-btn {
+  @apply inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.welcome-ghost-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.welcome-panel {
+  @apply rounded-2xl p-4;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.recent-item {
+  @apply w-full flex items-center gap-3 px-2 py-2 rounded-lg transition-colors text-start;
+}
+.recent-item:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.kbd {
+  @apply inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded
+    text-[11px] font-medium font-mono;
+  color: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom-width: 2px;
 }

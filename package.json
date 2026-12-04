@@ -10,8 +10,16 @@
   "main": ".webpack/main",
   "scripts": {
     "start": "electron-forge start",
-    "package": "electron-forge package",
-    "make": "electron-forge make"
+    "prestart": "node tools/free-port.js 9000",
+    "icons": "electron tools/make-icon.js",
+    "build": "npm run icons && npm run bundle && npm run package",
+    "shortcuts": "node tools/create-shortcuts.js",
+    "install-app": "npm run build && npm run shortcuts && npm run register-pdf",
+    "package": "node tools/package-app.js",
+    "make": "electron-forge make",
+    "bundle": "node tools/bundle.js",
+    "register-pdf": "node tools/register-file-type.js",
+    "unregister-pdf": "node tools/register-file-type.js --remove"
   },
   "devDependencies": {
     "@electron-forge/cli": "^7.6.0",

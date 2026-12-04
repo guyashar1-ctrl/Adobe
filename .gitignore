@@ -2,9 +2,17 @@
 node_modules/
 
 # Build output
+.build-tmp/
 .webpack/
 out/
 dist/
+/Adobe for desktop/
+
+# Separate side project, not part of the PDF editor
+/landing-demo/
+
+# Windows shortcuts (machine-specific paths)
+*.lnk
 
 # Logs
 *.log

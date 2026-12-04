@@ -3,7 +3,7 @@ import {
   FolderOpen, Save, GitMerge, Scissors, RotateCw, RotateCcw, Trash2,
   Type, Highlighter, Square, Circle, PenLine,
   ZoomIn, ZoomOut, ChevronRight, ChevronLeft, ChevronDown, FileText,
-  Undo2, Redo2, Wand2, Bold, Check, X, FlipVertical, Crop,
+  Undo2, Redo2, Wand2, Bold, Check, X, FlipVertical, Crop, ImagePlus,
 } from 'lucide-react';
 
 export interface TextStyle {
@@ -54,6 +54,7 @@ interface ToolbarProps {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onSetAnnotationMode: (mode: string | null) => void;
+  onInsertImage: () => void;
   onToggleCropMode: () => void;
   onToggleSmartFill: () => void;
   onPageChange: (page: number) => void;
@@ -61,7 +62,11 @@ interface ToolbarProps {
   onRedo: () => void;
 }
 
-const COLOR_SWATCHES = ['#111827', '#e60000', '#0d66d0', '#047857', '#b45309', '#7c3aed'];
+const COLOR_SWATCHES = [
+  '#ffffff', '#000000', '#6b7280', '#e60000', '#f97316', '#f59e0b',
+  '#facc15', '#22c55e', '#047857', '#06b6d4', '#0d66d0', '#1e3a8a',
+  '#7c3aed', '#db2777',
+];
 
 const Toolbar: React.FC<ToolbarProps> = ({
   fileName, totalPages, currentPage, zoom,
@@ -70,7 +75,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
   textStyle, drawStyle, shapeStyle, hasSelectedTextAnnotation, hasSelectedShapeAnnotation,
   onTextStyleChange, onDrawStyleChange, onShapeStyleChange,
   onOpen, onOpenMerge, onOpenSplit, onRotate, onRotateAll, onDelete, onSave,
-  onZoomIn, onZoomOut, onSetAnnotationMode, onToggleCropMode, onToggleSmartFill,
+  onZoomIn, onZoomOut, onSetAnnotationMode, onInsertImage, onToggleCropMode, onToggleSmartFill,
   onPageChange, onUndo, onRedo,
 }) => {
   const showTextStyleBar = annotationMode === 'text' || hasSelectedTextAnnotation;
@@ -294,6 +299,15 @@ const Toolbar: React.FC<ToolbarProps> = ({
           >
             <Circle className="icon" />
             <span className="label">עיגול</span>
+          </button>
+          <button
+            className={`ribbon-btn ${annotationMode === 'image' ? 'active' : ''}`}
+            onClick={() => (annotationMode === 'image' ? onSetAnnotationMode(null) : onInsertImage())}
+            disabled={!hasDocument}
+            title="הוסף תמונה (PNG / JPG / WEBP / GIF / BMP)"
+          >
+            <ImagePlus className="icon" />
+            <span className="label">תמונה</span>
           </button>
           <button
             className={`ribbon-btn ${cropMode ? 'active' : ''}`}

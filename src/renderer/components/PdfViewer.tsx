@@ -9,6 +9,7 @@ import CropOverlay from './CropOverlay';
 import type { FillField } from '../utils/smartFill';
 import type { TextStyle, DrawStyle, ShapeStyle } from './Toolbar';
 import type { PdfRect } from '../utils/cropPdf';
+import type { PickedImage } from '../utils/images';
 
 interface PdfViewerProps {
   pdfDoc: PDFDocumentProxy | null;
@@ -21,6 +22,8 @@ interface PdfViewerProps {
   textStyle: TextStyle;
   drawStyle: DrawStyle;
   shapeStyle: ShapeStyle;
+  pendingImage: PickedImage | null;
+  onImagePlaced: () => void;
   smartFillActive: boolean;
   fillFields: FillField[];
   pageHeights: Record<number, number>;
@@ -41,6 +44,7 @@ interface PdfViewerProps {
 const PdfViewer: React.FC<PdfViewerProps> = ({
   pdfDoc, totalPages, currentPage, zoom,
   annotations, annotationMode, cropMode, textStyle, drawStyle, shapeStyle,
+  pendingImage, onImagePlaced,
   smartFillActive, fillFields, pageHeights, fillValues, onFillChange,
   onPageChange, onZoomChange, onAddAnnotation, onRemoveAnnotation, onUpdateAnnotation,
   selectedAnnotationId, onSelectAnnotation,
@@ -50,6 +54,10 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const renderTasks = useRef<Map<number, RenderTask>>(new Map());
   const renderedKey = useRef<Map<number, string>>(new Map());
+  /** Key of the render currently in flight for a page (set before any await). */
+  const inFlightKey = useRef<Map<number, string>>(new Map());
+  /** Bumped on every render request so stale async work can bail out. */
+  const renderGeneration = useRef<Map<number, number>>(new Map());
   const scrollingFromClick = useRef(false);
   const scrollDrivenPage = useRef(false);
 
@@ -62,11 +70,21 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
     const key = `${pageNum}-${zoom}-${dpr}`;
     if (renderedKey.current.get(pageNum) === key) return;
 
+    // Identical render already running — pdf.js would throw "Cannot use the
+    // same canvas during multiple render() operations".
+    if (inFlightKey.current.get(pageNum) === key) return;
+
+    const generation = (renderGeneration.current.get(pageNum) || 0) + 1;
+    renderGeneration.current.set(pageNum, generation);
+    const isStale = () => renderGeneration.current.get(pageNum) !== generation;
+    inFlightKey.current.set(pageNum, key);
+
     const prev = renderTasks.current.get(pageNum);
     if (prev) { prev.cancel(); renderTasks.current.delete(pageNum); }
 
     try {
       const page = await pdfDoc.getPage(pageNum);
+      if (isStale()) return;
       const viewport = page.getViewport({ scale: zoom });
       const w = Math.floor(viewport.width);
       const h = Math.floor(viewport.height);
@@ -76,6 +94,8 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
 
       const canvas = wrapper.querySelector('canvas') as HTMLCanvasElement;
       if (!canvas) return;
+      // pdf.js text layer positions its spans against this variable.
+      wrapper.style.setProperty('--scale-factor', String(zoom));
       const ctx = canvas.getContext('2d')!;
 
       canvas.width = Math.floor(viewport.width * dpr);
@@ -86,10 +106,12 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
       const transform: [number, number, number, number, number, number] | null =
         dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null;
 
+      if (isStale()) return;
       const task = page.render({ canvasContext: ctx, viewport, transform: transform as any });
       renderTasks.current.set(pageNum, task);
       await task.promise;
       renderTasks.current.delete(pageNum);
+      if (isStale()) return;
 
       const textLayerDiv = wrapper.querySelector('.textLayer') as HTMLDivElement;
       if (textLayerDiv) {
@@ -113,6 +135,8 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
         console.error(`Render error page ${pageNum}:`, err);
       }
       renderTasks.current.delete(pageNum);
+    } finally {
+      if (inFlightKey.current.get(pageNum) === key) inFlightKey.current.delete(pageNum);
     }
   }, [pdfDoc, zoom]);
 
@@ -253,6 +277,8 @@ const PdfViewer: React.FC<PdfViewerProps> = ({
                 textStyle={textStyle}
                 drawStyle={drawStyle}
                 shapeStyle={shapeStyle}
+                pendingImage={pendingImage}
+                onImagePlaced={onImagePlaced}
                 onAdd={onAddAnnotation}
                 onRemove={onRemoveAnnotation}
                 onUpdate={onUpdateAnnotation}

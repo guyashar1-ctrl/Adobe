@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import type { Annotation } from '../../shared/types';
 import type { TextStyle, DrawStyle, ShapeStyle } from './Toolbar';
+import type { PickedImage } from '../utils/images';
 
 interface AnnotationLayerProps {
   annotations: Annotation[];
@@ -10,12 +11,18 @@ interface AnnotationLayerProps {
   textStyle: TextStyle;
   drawStyle: DrawStyle;
   shapeStyle: ShapeStyle;
+  /** Image waiting to be placed on the page (image mode only). */
+  pendingImage: PickedImage | null;
   selectedAnnotationId: string | null;
   onAdd: (annotation: Annotation) => void;
   onRemove: (id: string) => void;
   onUpdate: (id: string, patch: Partial<Annotation>) => void;
   onSelectAnnotation: (id: string | null) => void;
+  onImagePlaced: () => void;
 }
+
+/** Default width (page units) for an image dropped with a single click. */
+const DEFAULT_IMAGE_WIDTH = 240;
 
 const HEBREW_RE = /[\u0590-\u05FF]/;
 
@@ -53,7 +60,8 @@ function genId(): string {
 
 const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
   annotations, pageIndex, scale, mode, textStyle, drawStyle, shapeStyle,
-  selectedAnnotationId, onAdd, onRemove, onUpdate, onSelectAnnotation,
+  pendingImage, selectedAnnotationId, onAdd, onRemove, onUpdate, onSelectAnnotation,
+  onImagePlaced,
 }) => {
   const layerRef = useRef<HTMLDivElement>(null);
 
@@ -86,6 +94,7 @@ const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
     id: string; handle: HandlePos;
     origX: number; origY: number; origW: number; origH: number;
     mouseStartX: number; mouseStartY: number;
+    keepAspect: boolean;
   } | null>(null);
 
   const active = !!mode;
@@ -279,6 +288,44 @@ const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
     if (!drawing || !mode) return;
     setDrawing(false);
 
+    // Image placement: a click drops it at its natural aspect ratio,
+    // a drag fits it inside the dragged box (aspect ratio preserved).
+    if (mode === 'image') {
+      if (!pendingImage) return;
+      const aspect = pendingImage.width / pendingImage.height || 1;
+      const dragW = Math.abs(currentPos.x - startPos.x);
+      const dragH = Math.abs(currentPos.y - startPos.y);
+      let x: number;
+      let y: number;
+      let width: number;
+      let height: number;
+
+      if (dragW < 10 || dragH < 10) {
+        width = DEFAULT_IMAGE_WIDTH;
+        height = width / aspect;
+        x = startPos.x - width / 2;
+        y = startPos.y - height / 2;
+      } else {
+        // Fit inside the drawn box without distorting the picture
+        width = Math.min(dragW, dragH * aspect);
+        height = width / aspect;
+        x = Math.min(startPos.x, currentPos.x);
+        y = Math.min(startPos.y, currentPos.y);
+      }
+
+      const id = genId();
+      onAdd({
+        id, type: 'image', pageIndex,
+        x: Math.max(0, x), y: Math.max(0, y), width, height,
+        color: '#000000',
+        imageData: pendingImage.dataUrl,
+        imageFormat: pendingImage.format,
+      });
+      setSelectedId(id);
+      onImagePlaced();
+      return;
+    }
+
     if (mode === 'draw') {
       const pts = freehand || [];
       setFreehand(null);
@@ -315,7 +362,7 @@ const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
       color: useShapeStyle ? shapeStyle.strokeColor : (colors[mode] || '#1473e6'),
       ...(useShapeStyle ? { fillColor: shapeStyle.fillColor } : {}),
     });
-  }, [textDragging, textStart, textEnd, drawing, mode, startPos, currentPos, freehand, pageIndex, onAdd, drawStyle, textStyle, shapeStyle]);
+  }, [textDragging, textStart, textEnd, drawing, mode, startPos, currentPos, freehand, pageIndex, onAdd, drawStyle, textStyle, shapeStyle, pendingImage, onImagePlaced]);
 
   // --- Global move/resize handlers ---
   useEffect(() => {
@@ -338,10 +385,22 @@ const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
         let { origX: nx, origY: ny, origW: nw, origH: nh } = resizeDrag;
 
         const minSize = 8;
-        if (h.includes('e')) nw = Math.max(minSize, resizeDrag.origW + dx);
-        if (h.includes('w')) { nw = Math.max(minSize, resizeDrag.origW - dx); nx = resizeDrag.origX + (resizeDrag.origW - nw); }
-        if (h.includes('s')) nh = Math.max(minSize, resizeDrag.origH + dy);
-        if (h.includes('n')) { nh = Math.max(minSize, resizeDrag.origH - dy); ny = resizeDrag.origY + (resizeDrag.origH - nh); }
+        const isCorner = h.length === 2;
+
+        if (resizeDrag.keepAspect && isCorner) {
+          // Images resize from the corners without distortion
+          const aspect = resizeDrag.origW / resizeDrag.origH || 1;
+          nw = Math.max(minSize, h.includes('e') ? resizeDrag.origW + dx : resizeDrag.origW - dx);
+          nh = Math.max(minSize, nw / aspect);
+          nw = nh * aspect;
+          nx = h.includes('w') ? resizeDrag.origX + (resizeDrag.origW - nw) : resizeDrag.origX;
+          ny = h.includes('n') ? resizeDrag.origY + (resizeDrag.origH - nh) : resizeDrag.origY;
+        } else {
+          if (h.includes('e')) nw = Math.max(minSize, resizeDrag.origW + dx);
+          if (h.includes('w')) { nw = Math.max(minSize, resizeDrag.origW - dx); nx = resizeDrag.origX + (resizeDrag.origW - nw); }
+          if (h.includes('s')) nh = Math.max(minSize, resizeDrag.origH + dy);
+          if (h.includes('n')) { nh = Math.max(minSize, resizeDrag.origH - dy); ny = resizeDrag.origY + (resizeDrag.origH - nh); }
+        }
 
         onUpdate(resizeDrag.id, { x: nx, y: ny, width: nw, height: nh });
       }
@@ -392,6 +451,9 @@ const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
       setSelectedId(ann.id);
       setEditingId(ann.id);
       setEditText(ann.content || '');
+    } else if (ann.type === 'image') {
+      // Images are not deleted by a stray double-click — use Delete instead
+      setSelectedId(ann.id);
     } else {
       // Non-text: delete on double-click
       onRemove(ann.id);
@@ -406,6 +468,7 @@ const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
       id: ann.id, handle,
       origX: ann.x, origY: ann.y, origW: ann.width, origH: ann.height,
       mouseStartX: e.clientX, mouseStartY: e.clientY,
+      keepAspect: ann.type === 'image',
     });
   }, []);
 
@@ -458,6 +521,33 @@ const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
     width: Math.abs(textEnd.x - textStart.x) * scale,
     height: Math.abs(textEnd.y - textStart.y) * scale,
   } : null;
+
+  // Ghost preview while placing an image — mirrors the sizing rules in handleMouseUp
+  const imagePreview = (() => {
+    if (!drawing || mode !== 'image' || !pendingImage) return null;
+    const aspect = pendingImage.width / pendingImage.height || 1;
+    const dragW = Math.abs(currentPos.x - startPos.x);
+    const dragH = Math.abs(currentPos.y - startPos.y);
+    if (dragW < 10 || dragH < 10) {
+      const width = DEFAULT_IMAGE_WIDTH;
+      const height = width / aspect;
+      return {
+        src: pendingImage.dataUrl,
+        x: (startPos.x - width / 2) * scale,
+        y: (startPos.y - height / 2) * scale,
+        width: width * scale,
+        height: height * scale,
+      };
+    }
+    const width = Math.min(dragW, dragH * aspect);
+    return {
+      src: pendingImage.dataUrl,
+      x: Math.min(startPos.x, currentPos.x) * scale,
+      y: Math.min(startPos.y, currentPos.y) * scale,
+      width: width * scale,
+      height: (width / aspect) * scale,
+    };
+  })();
 
   const freehandPathPreview = freehand && freehand.length > 1
     ? freehand.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x * scale},${p.y * scale}`).join(' ')
@@ -603,6 +693,31 @@ const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
               </div>
             );
           }
+          case 'image':
+            return (
+              <div
+                key={ann.id}
+                data-ann-id={ann.id}
+                style={{
+                  ...style,
+                  cursor: isSelected ? 'move' : 'pointer',
+                  border: isSelected ? '2px solid #1473e6' : '1px solid transparent',
+                  boxSizing: 'border-box',
+                  zIndex: isSelected ? 20 : 10,
+                }}
+                onMouseDown={(e) => handleAnnMouseDown(e, ann)}
+                onDoubleClick={(e) => handleAnnDoubleClick(e, ann)}
+                title="גרור להזזה · פינות לשינוי גודל · Delete למחיקה"
+              >
+                <img
+                  src={ann.imageData}
+                  alt=""
+                  draggable={false}
+                  style={{ width: '100%', height: '100%', display: 'block', objectFit: 'fill', pointerEvents: 'none' }}
+                />
+                {renderHandles(ann)}
+              </div>
+            );
           case 'highlight':
             return (
               <div
@@ -762,8 +877,25 @@ const AnnotationLayer: React.FC<AnnotationLayerProps> = ({
         }
       })}
 
+      {/* Image placement preview — ghost of the picture at its real aspect ratio */}
+      {imagePreview && (
+        <img
+          src={imagePreview.src}
+          alt=""
+          draggable={false}
+          style={{
+            position: 'absolute',
+            left: imagePreview.x, top: imagePreview.y,
+            width: imagePreview.width, height: imagePreview.height,
+            opacity: 0.55,
+            outline: '2px dashed #1473e6',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+
       {/* Shape preview */}
-      {previewRect && mode && (
+      {previewRect && mode && mode !== 'image' && (
         <div
           style={{
             position: 'absolute',

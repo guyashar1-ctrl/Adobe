@@ -1,12 +1,15 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { Wand2, Type, Highlighter, Square, Circle, PenLine, Check, X, Crop } from 'lucide-react';
+import { Wand2, Type, Highlighter, Square, Circle, PenLine, Check, X, Crop, ImagePlus } from 'lucide-react';
 import { usePdfDocument } from './hooks/usePdfDocument';
 import Toolbar, { type TextStyle, type DrawStyle, type ShapeStyle } from './components/Toolbar';
 import Sidebar from './components/Sidebar';
 import PdfViewer from './components/PdfViewer';
 import MergeDialog from './components/MergeDialog';
 import SplitDialog from './components/SplitDialog';
+import WelcomeScreen from './components/WelcomeScreen';
+import type { RecentFile } from '../shared/types';
 import type { PdfRect } from './utils/cropPdf';
+import { pickImage, prepareImageFile, type PickedImage } from './utils/images';
 
 const App: React.FC = () => {
   const {
@@ -26,18 +29,64 @@ const App: React.FC = () => {
   const [mergeOpen, setMergeOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
+  const [pendingImage, setPendingImage] = useState<PickedImage | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
 
   // Crop and annotation are mutually exclusive — turning one on turns the other off.
   const setAnnotationMode = useCallback((mode: string | null) => {
     if (mode) setCropMode(false);
+    if (mode !== 'image') setPendingImage(null);
     setAnnotationModeRaw(mode);
   }, []);
   const toggleCropMode = useCallback(() => {
     setCropMode((c) => {
       const next = !c;
-      if (next) setAnnotationModeRaw(null);
+      if (next) {
+        setAnnotationModeRaw(null);
+        setPendingImage(null);
+      }
       return next;
     });
+  }, []);
+
+  // Pick an image, then switch to placement mode so the next click drops it on the page.
+  const showImageError = useCallback((message: string) => {
+    setImageError(message);
+    window.setTimeout(() => setImageError(null), 4000);
+  }, []);
+
+  // Re-read the recent list after a failed open (the file may have moved).
+  const [recentRefresh, setRecentRefresh] = useState(0);
+
+  const handleOpenRecent = useCallback(async (file: RecentFile) => {
+    try {
+      const result = await window.electronAPI.openRecentFile(file.filePath);
+      if (!result) {
+        setRecentRefresh((n) => n + 1);
+        showImageError(`הקובץ "${file.name}" כבר לא נמצא במיקום השמור`);
+        return;
+      }
+      loadPdfFromBytes(result.data, file.name, { resetHistory: true });
+    } catch (err: any) {
+      showImageError(`לא ניתן לפתוח את הקובץ: ${err.message}`);
+    }
+  }, [loadPdfFromBytes, showImageError]);
+
+  const handleInsertImage = useCallback(async () => {
+    try {
+      const picked = await pickImage();
+      if (!picked) return;
+      setPendingImage(picked);
+      setCropMode(false);
+      setAnnotationModeRaw('image');
+    } catch (err: any) {
+      showImageError(`שגיאה בטעינת התמונה: ${err.message}`);
+    }
+  }, [showImageError]);
+
+  const handleImagePlaced = useCallback(() => {
+    setPendingImage(null);
+    setAnnotationModeRaw(null);
   }, []);
   const exitCropMode = useCallback(() => setCropMode(false), []);
 
@@ -121,6 +170,12 @@ const App: React.FC = () => {
     }
   }, [selectedAnnotationId, state.annotations, updateAnnotation]);
 
+  useEffect(() => {
+    document.title = state.pdfDoc && state.fileName
+      ? `${state.fileName} — Adobe for desktop`
+      : 'Adobe for desktop';
+  }, [state.pdfDoc, state.fileName]);
+
   const handleReorder = useCallback((newOrder: number[]) => {
     setPageOrder(newOrder);
   }, [setPageOrder]);
@@ -194,6 +249,25 @@ const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handler);
   }, [openFile, saveWithAnnotations, selectAllPages, clearSelection, deleteSelected, state.selectedPages, undo, redo, selectedAnnotationId, state.annotations, removeAnnotation, addAnnotation]);
 
+  // Windows can hand us a PDF directly ("Open with", double click on a file
+  // associated with the app, or a path on the command line).
+  useEffect(() => {
+    const unsubscribe = window.electronAPI?.onOpenFilePath?.(async (filePath) => {
+      try {
+        const result = await window.electronAPI.openPath(filePath);
+        if (!result) {
+          showImageError('לא ניתן לפתוח את הקובץ שנבחר');
+          return;
+        }
+        const name = filePath.split(/[\\/]/).pop() || 'document.pdf';
+        loadPdfFromBytes(result.data, name, { resetHistory: true });
+      } catch (err: any) {
+        showImageError(`לא ניתן לפתוח את הקובץ: ${err.message}`);
+      }
+    });
+    return () => { unsubscribe?.(); };
+  }, [loadPdfFromBytes, showImageError]);
+
   useEffect(() => {
     const handleDrop = async (e: DragEvent) => {
       e.preventDefault();
@@ -201,6 +275,21 @@ const App: React.FC = () => {
       const files = e.dataTransfer?.files;
       if (!files || files.length === 0) return;
       const file = files[0];
+
+      // Dropping an image on an open document starts image placement
+      if (file.type.startsWith('image/')) {
+        if (!state.pdfDoc) return;
+        try {
+          const picked = await prepareImageFile(file);
+          setPendingImage(picked);
+          setCropMode(false);
+          setAnnotationModeRaw('image');
+        } catch (err: any) {
+          showImageError(`שגיאה בטעינת התמונה: ${err.message}`);
+        }
+        return;
+      }
+
       if (file.type !== 'application/pdf' && !file.name.endsWith('.pdf')) return;
       const buffer = await file.arrayBuffer();
       loadPdfFromBytes(new Uint8Array(buffer), file.name, { resetHistory: true });
@@ -212,7 +301,7 @@ const App: React.FC = () => {
       window.removeEventListener('drop', handleDrop);
       window.removeEventListener('dragover', handleDragOver);
     };
-  }, [loadPdfFromBytes]);
+  }, [loadPdfFromBytes, state.pdfDoc, showImageError]);
 
   const modeLabel: Record<string, { icon: React.ReactNode; text: string }> = {
     text: { icon: <Type size={14} />, text: 'מצב טקסט — לחץ וגרור ליצירת תיבת טקסט' },
@@ -222,47 +311,51 @@ const App: React.FC = () => {
     draw: { icon: <PenLine size={14} />, text: 'מצב חתימה/ציור — גרור לציור חופשי' },
     checkmark: { icon: <Check size={14} />, text: 'מצב V — לחץ להוספת סימן ✓' },
     xmark: { icon: <X size={14} />, text: 'מצב X — לחץ להוספת סימן ✗' },
+    image: { icon: <ImagePlus size={14} />, text: 'הוספת תמונה — לחץ למיקום, או גרור מלבן לגודל מותאם' },
   };
 
   return (
     <div className="h-full flex flex-col bg-surface-100">
-      <Toolbar
-        fileName={state.fileName}
-        totalPages={state.totalPages}
-        currentPage={state.currentPage}
-        zoom={state.zoom}
-        hasDocument={!!state.pdfDoc}
-        hasSelection={state.selectedPages.size > 0}
-        selectedCount={state.selectedPages.size}
-        annotationMode={annotationMode}
-        cropMode={cropMode}
-        smartFillActive={state.smartFillActive}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        textStyle={textStyle}
-        drawStyle={drawStyle}
-        shapeStyle={shapeStyle}
-        hasSelectedTextAnnotation={selectedAnnotation?.type === 'text'}
-        hasSelectedShapeAnnotation={selectedAnnotation?.type === 'rectangle' || selectedAnnotation?.type === 'circle'}
-        onTextStyleChange={handleTextStyleChange}
-        onDrawStyleChange={setDrawStyle}
-        onShapeStyleChange={handleShapeStyleChange}
-        onOpen={openFile}
-        onOpenMerge={() => setMergeOpen(true)}
-        onOpenSplit={() => setSplitOpen(true)}
-        onRotate={(angle) => rotate(angle)}
-        onRotateAll={(angle) => rotateAll(angle)}
-        onDelete={deleteSelected}
-        onSave={saveWithAnnotations}
-        onZoomIn={() => setZoom(state.zoom + 0.25)}
-        onZoomOut={() => setZoom(state.zoom - 0.25)}
-        onSetAnnotationMode={setAnnotationMode}
-        onToggleCropMode={toggleCropMode}
-        onToggleSmartFill={toggleSmartFill}
-        onPageChange={setCurrentPage}
-        onUndo={undo}
-        onRedo={redo}
-      />
+      {state.pdfDoc && (
+        <Toolbar
+          fileName={state.fileName}
+          totalPages={state.totalPages}
+          currentPage={state.currentPage}
+          zoom={state.zoom}
+          hasDocument={!!state.pdfDoc}
+          hasSelection={state.selectedPages.size > 0}
+          selectedCount={state.selectedPages.size}
+          annotationMode={annotationMode}
+          cropMode={cropMode}
+          smartFillActive={state.smartFillActive}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          textStyle={textStyle}
+          drawStyle={drawStyle}
+          shapeStyle={shapeStyle}
+          hasSelectedTextAnnotation={selectedAnnotation?.type === 'text'}
+          hasSelectedShapeAnnotation={selectedAnnotation?.type === 'rectangle' || selectedAnnotation?.type === 'circle'}
+          onTextStyleChange={handleTextStyleChange}
+          onDrawStyleChange={setDrawStyle}
+          onShapeStyleChange={handleShapeStyleChange}
+          onOpen={openFile}
+          onOpenMerge={() => setMergeOpen(true)}
+          onOpenSplit={() => setSplitOpen(true)}
+          onRotate={(angle) => rotate(angle)}
+          onRotateAll={(angle) => rotateAll(angle)}
+          onDelete={deleteSelected}
+          onSave={saveWithAnnotations}
+          onZoomIn={() => setZoom(state.zoom + 0.25)}
+          onZoomOut={() => setZoom(state.zoom - 0.25)}
+          onSetAnnotationMode={setAnnotationMode}
+          onInsertImage={handleInsertImage}
+          onToggleCropMode={toggleCropMode}
+          onToggleSmartFill={toggleSmartFill}
+          onPageChange={setCurrentPage}
+          onUndo={undo}
+          onRedo={redo}
+        />
+      )}
 
       {/* Mode badges */}
       {annotationMode && modeLabel[annotationMode] && (
@@ -288,6 +381,8 @@ const App: React.FC = () => {
       )}
 
       <div className="flex flex-1 overflow-hidden">
+        {state.pdfDoc ? (
+          <>
         <PdfViewer
           pdfDoc={state.pdfDoc}
           totalPages={state.totalPages}
@@ -299,6 +394,8 @@ const App: React.FC = () => {
           textStyle={textStyle}
           drawStyle={drawStyle}
           shapeStyle={shapeStyle}
+          pendingImage={pendingImage}
+          onImagePlaced={handleImagePlaced}
           smartFillActive={state.smartFillActive}
           fillFields={state.fillFields}
           pageHeights={state.pageHeights}
@@ -330,6 +427,15 @@ const App: React.FC = () => {
           onRotateOne={rotateOne}
           onDeleteOne={deleteOne}
         />
+          </>
+        ) : (
+          <WelcomeScreen
+            onOpen={openFile}
+            onOpenMerge={() => setMergeOpen(true)}
+            onOpenRecent={handleOpenRecent}
+            refreshKey={recentRefresh}
+          />
+        )}
       </div>
 
       <MergeDialog
@@ -357,9 +463,9 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {state.error && (
+      {(state.error || imageError) && (
         <div className="fixed bottom-4 left-4 right-4 max-w-md mx-auto bg-acrobat-50 border border-acrobat-200 text-acrobat-700 rounded-lg px-4 py-3 shadow-pop z-50">
-          <p className="text-sm">{state.error}</p>
+          <p className="text-sm">{state.error || imageError}</p>
         </div>
       )}
     </div>

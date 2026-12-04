@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body { width: 1024px; height: 1024px; overflow: hidden; }
+</style>
+</head>
+<body>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- App tile: warm crimson, darker toward the bottom like a lit surface -->
+    <linearGradient id="tile" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0%"   stop-color="#FF6A5E"/>
+      <stop offset="45%"  stop-color="#E23A2E"/>
+      <stop offset="100%" stop-color="#A50F1B"/>
+    </linearGradient>
+    <!-- Glass highlight across the top third -->
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%"   stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="60%"  stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%"   stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EEF1F6"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"   stop-color="#C9D2E0"/>
+      <stop offset="100%" stop-color="#9AA7BB"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%"   stop-color="#2B6FE0"/>
+      <stop offset="100%" stop-color="#1549A8"/>
+    </linearGradient>
+    <filter id="pageShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="26" stdDeviation="30" flood-color="#45060C" flood-opacity="0.42"/>
+    </filter>
+    <filter id="nibShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#0B1B3A" flood-opacity="0.40"/>
+    </filter>
+  </defs>
+
+  <!-- Tile -->
+  <rect x="48" y="48" width="928" height="928" rx="224" ry="224" fill="url(#tile)"/>
+  <rect x="48" y="48" width="928" height="928" rx="224" ry="224" fill="url(#gloss)"/>
+  <rect x="48" y="48" width="928" height="928" rx="224" ry="224" fill="none"
+        stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="6"/>
+
+  <!-- Document -->
+  <g filter="url(#pageShadow)">
+    <path d="M296 228 h300 l164 164 v404 a44 44 0 0 1 -44 44 H340 a44 44 0 0 1 -44 -44 V272 a44 44 0 0 1 44 -44 z"
+          fill="url(#paper)"/>
+    <path d="M596 228 l164 164 H640 a44 44 0 0 1 -44 -44 z" fill="url(#fold)"/>
+  </g>
+
+  <!-- Text lines on the page -->
+  <g fill="#B4BECE">
+    <rect x="372" y="470" width="300" height="26" rx="13"/>
+    <rect x="372" y="546" width="246" height="26" rx="13"/>
+  </g>
+  <!-- the edited line, in ink blue -->
+  <rect x="372" y="622" width="176" height="26" rx="13" fill="#2B6FE0"/>
+
+  <!-- Pen nib, overlapping the page corner -->
+  <g filter="url(#nibShadow)" transform="translate(556 556) rotate(42)">
+    <rect x="-46" y="-212" width="92" height="300" rx="30" fill="url(#ink)"/>
+    <rect x="-46" y="-212" width="92" height="300" rx="30" fill="none" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="5"/>
+    <path d="M-46 88 h92 l-46 104 z" fill="#0E2E6B"/>
+    <path d="M-10 92 h20 l-10 86 z" fill="#F2F5FA"/>
+  </g>
+</svg>
+</body>
+</html>

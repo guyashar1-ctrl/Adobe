@@ -1,16 +1,29 @@
-' Adobe for desktop - silent launcher
-' Double-click this file to launch the application without a console window.
+' Adobe for desktop - launcher
+' Double-click to open the application.
+'  * If the app has already been built, it opens immediately.
+'  * On the very first run it builds itself once, in a visible window,
+'    and creates a desktop shortcut.
+
+Option Explicit
+
+Dim objShell, objFSO, strScriptPath, strApp, strBat
 
 Set objShell = CreateObject("WScript.Shell")
 Set objFSO = CreateObject("Scripting.FileSystemObject")
 
-' Resolve the directory this script lives in
 strScriptPath = objFSO.GetParentFolderName(WScript.ScriptFullName)
+objShell.CurrentDirectory = strScriptPath
 
-' Build the command: cd to project folder, install deps if missing, then start the app
-strCmd = "cmd /c cd /d """ & strScriptPath & """ && " & _
-         "(if not exist node_modules (npm install)) && " & _
-         "npm start"
+strApp = objFSO.BuildPath(strScriptPath, "out\Adobe for desktop-win32-x64\Adobe for desktop.exe")
+strBat = objFSO.BuildPath(strScriptPath, "Adobe for desktop.bat")
 
-' 0 = hidden window, False = don't wait for it to finish
-objShell.Run strCmd, 0, False
+If objFSO.FileExists(strApp) Then
+    ' Normal case: start the real application, no console window at all.
+    objShell.Run """" & strApp & """", 1, False
+Else
+    ' First run: show the build so the user can see progress and any error.
+    objShell.Run """" & strBat & """", 1, False
+End If
+
+Set objShell = Nothing
+Set objFSO = Nothing

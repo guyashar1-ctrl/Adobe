@@ -3,6 +3,7 @@ import fontkit from '@pdf-lib/fontkit';
 import type { Annotation } from '../../shared/types';
 import hebrewFontUrl from '../assets/fonts/NotoSansHebrew-Regular.ttf';
 import { FontPool, LatinFamily, drawMixedBlock } from './textShaping';
+import { dataUrlToBytes } from './images';
 
 let fontBytesCache: ArrayBuffer | null = null;
 async function getFontBytes(): Promise<ArrayBuffer> {
@@ -41,6 +42,17 @@ export async function applyAnnotations(
   doc.registerFontkit(fontkit);
   const pool = await buildFontPool(doc);
 
+  // The same picture placed several times is embedded only once.
+  const imageCache = new Map<string, import('pdf-lib').PDFImage>();
+  const embedImage = async (dataUrl: string, format: 'png' | 'jpg') => {
+    const cached = imageCache.get(dataUrl);
+    if (cached) return cached;
+    const bytes = dataUrlToBytes(dataUrl);
+    const embedded = format === 'jpg' ? await doc.embedJpg(bytes) : await doc.embedPng(bytes);
+    imageCache.set(dataUrl, embedded);
+    return embedded;
+  };
+
   for (const ann of annotations) {
     if (ann.pageIndex < 0 || ann.pageIndex >= doc.getPageCount()) continue;
     const page = doc.getPage(ann.pageIndex);
@@ -68,6 +80,14 @@ export async function applyAnnotations(
             size, lineHeight, fonts: pool, family, color,
           });
         }
+        break;
+      }
+      case 'image': {
+        if (!ann.imageData) break;
+        const embedded = await embedImage(ann.imageData, ann.imageFormat === 'jpg' ? 'jpg' : 'png');
+        page.drawImage(embedded, {
+          x: ann.x, y: pdfY, width: ann.width, height: ann.height,
+        });
         break;
       }
       case 'highlight':
