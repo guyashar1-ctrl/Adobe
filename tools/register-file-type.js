@@ -34,6 +34,9 @@ const OPEN_WITH_PROGIDS = `${CLASSES}\\.pdf\\OpenWithProgids`;
 const CAPABILITIES_KEY = 'HKCU:\\Software\\AdobeForDesktop\\Capabilities';
 const REGISTERED_APPS = 'HKCU:\\Software\\RegisteredApplications';
 const FILE_EXTS = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.pdf';
+const VERB_KEY = `${CLASSES}\\SystemFileAssociations\\.pdf\\shell\\AdobeForDesktop.Open`;
+const UNINSTALL_KEY =
+  'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AdobeForDesktop';
 
 if (process.platform !== 'win32') {
   console.log('This only applies to Windows — skipping.');
@@ -78,6 +81,8 @@ if (remove) {
     Remove-Item -Path ${psQuote(PROGID_KEY)} -Recurse -Force
     Remove-Item -Path ${psQuote(APP_KEY)} -Recurse -Force
     Remove-Item -Path 'HKCU:\\Software\\AdobeForDesktop' -Recurse -Force
+    Remove-Item -Path ${psQuote(VERB_KEY)} -Recurse -Force
+    Remove-Item -Path ${psQuote(UNINSTALL_KEY)} -Recurse -Force
     Remove-ItemProperty -Path ${psQuote(OPEN_WITH_PROGIDS)} -Name ${psQuote(PROGID)} -Force
     Remove-ItemProperty -Path ${psQuote(REGISTERED_APPS)} -Name ${psQuote(APP_NAME)} -Force
     Remove-ItemProperty -Path ${psQuote(FILE_EXTS + '\\OpenWithProgids')} -Name ${psQuote(PROGID)} -Force
@@ -112,6 +117,14 @@ const icon = fs.existsSync(path.join(app.dir, `${APP_NAME}.ico`))
   : path.join(root, 'assets', 'icon.ico');
 
 const command = `"${app.exe}" "%1"`;
+
+const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+
+// "Uninstall" undoes this registration; it never deletes the app itself.
+const nodeExe = fs.existsSync('C:\\Program Files\\nodejs\\node.exe')
+  ? 'C:\\Program Files\\nodejs\\node.exe'
+  : process.execPath;
+const uninstallCommand = `"${nodeExe}" "${path.join(__dirname, 'register-file-type.js')}" --remove`;
 
 powershell(`
   $ErrorActionPreference = 'Stop'
@@ -175,9 +188,34 @@ powershell(`
   Initialize-RegKey ${psQuote(REGISTERED_APPS)}
   Set-ItemProperty -Path ${psQuote(REGISTERED_APPS)} -Name ${psQuote(APP_NAME)} -Value 'Software\\AdobeForDesktop\\Capabilities'
 
+  # 6. A context-menu verb of our own, directly on the PDF file type.
+  #    Windows 11's "Open with" dialog identifies programs by the version
+  #    information compiled into the .exe, and ours still reads "Electron"
+  #    because Smart App Control refuses to run a rebranded binary. This verb
+  #    does not go through that resolver, so it always shows up — under
+  #    "Show more options" in the Windows 11 context menu.
+  Set-RegKey ${psQuote(VERB_KEY)} $null
+  Set-ItemProperty -Path ${psQuote(VERB_KEY)} -Name 'MUIVerb' -Value 'פתיחה ב-Adobe for desktop'
+  Set-ItemProperty -Path ${psQuote(VERB_KEY)} -Name 'Icon' -Value ${psQuote(icon + ',0')}
+  Set-RegKey ${psQuote(VERB_KEY + '\\command')} ${psQuote(command)}
+
+  # 7. Register as an installed program, so Windows lists it in
+  #    Settings -> Installed apps like any other desktop application.
+  Initialize-RegKey ${psQuote(UNINSTALL_KEY)}
+  Set-ItemProperty -Path ${psQuote(UNINSTALL_KEY)} -Name 'DisplayName' -Value ${psQuote(APP_NAME)}
+  Set-ItemProperty -Path ${psQuote(UNINSTALL_KEY)} -Name 'DisplayIcon' -Value ${psQuote(icon)}
+  Set-ItemProperty -Path ${psQuote(UNINSTALL_KEY)} -Name 'DisplayVersion' -Value ${psQuote(version)}
+  Set-ItemProperty -Path ${psQuote(UNINSTALL_KEY)} -Name 'Publisher' -Value 'Guy Ashar'
+  Set-ItemProperty -Path ${psQuote(UNINSTALL_KEY)} -Name 'InstallLocation' -Value ${psQuote(app.dir)}
+  Set-ItemProperty -Path ${psQuote(UNINSTALL_KEY)} -Name 'UninstallString' -Value ${psQuote(uninstallCommand)}
+  Set-ItemProperty -Path ${psQuote(UNINSTALL_KEY)} -Name 'NoModify' -Value 1 -Type DWord
+  Set-ItemProperty -Path ${psQuote(UNINSTALL_KEY)} -Name 'NoRepair' -Value 1 -Type DWord
+
   ${REFRESH_SHELL}
 `);
 
-console.log(`"${APP_NAME}" now appears when you right-click a PDF → "Open with".`);
+console.log(`"${APP_NAME}" registered for PDF files.`);
 console.log(`App: ${app.exe}`);
+console.log('');
+console.log('Right-click a PDF → "Show more options" → "פתיחה ב-Adobe for desktop".');
 console.log('The default PDF program was not changed.');
